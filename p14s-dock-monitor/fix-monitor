@@ -1,0 +1,125 @@
+#!/usr/bin/python3 -I
+"""Turn the flaky dock monitor off and on again, then restore the saved layout.
+
+fix-monitor          fix now
+fix-monitor --save   save the current monitor positions
+fix-monitor --watch  fix each time the monitor appears (login, dock, resume)
+"""
+import hashlib, json, pathlib, subprocess, sys, time
+
+# The connector name (DP-7, DP-10, ...) changes, so match monitors by EDID.
+FLAKY = "c17c62195a898744959c9fb40ed5f2dc"
+LOG = pathlib.Path.home() / ".local/state/fix-monitor.log"
+LAYOUT = pathlib.Path.home() / ".config/fix-monitor-layout.json"
+POLL, SETTLE = 3, 10
+
+
+def log(message):
+    line = f"{time.strftime('%F %T')} {message}"
+    print(line, flush=True)
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a") as f:
+        f.write(line + "\n")
+
+
+def connected():
+    """Map EDID hash -> (connector name, sysfs path)."""
+    found = {}
+    for path in pathlib.Path("/sys/class/drm").glob("card*-*"):
+        try:
+            if (path / "status").read_text().strip() == "connected":
+                edid = hashlib.md5((path / "edid").read_bytes()).hexdigest()
+                found[edid] = (path.name.split("-", 1)[1], path)
+        except OSError:  # a dock connector can vanish while we read it
+            pass
+    return found
+
+
+def kscreen(*args):
+    return subprocess.run(["kscreen-doctor", *args], check=True,
+                          capture_output=True, text=True, timeout=30).stdout
+
+
+def outputs():
+    return {o["name"]: o for o in json.loads(kscreen("-j"))["outputs"]}
+
+
+def state(path):
+    return " ".join(f"{k}={(path / k).read_text().strip()}" for k in ("enabled", "dpms"))
+
+
+def save():
+    current = outputs()
+    layout = json.loads(LAYOUT.read_text()) if LAYOUT.exists() else {}
+    for edid, (name, _) in connected().items():
+        if name in current and current[name]["enabled"]:
+            layout[edid] = current[name]["pos"]
+            print(f"saved {name} at {current[name]['pos']}")
+    LAYOUT.parent.mkdir(parents=True, exist_ok=True)
+    LAYOUT.write_text(json.dumps(layout, indent=2) + "\n")
+
+
+def restore_layout():
+    if not LAYOUT.exists():
+        return
+    layout, current = json.loads(LAYOUT.read_text()), outputs()
+    args = [f"output.{name}.position.{layout[edid]['x']},{layout[edid]['y']}"
+            for edid, (name, _) in connected().items()
+            if edid in layout and name in current and current[name]["enabled"]]
+    if args:
+        kscreen(*args)
+
+
+def fix():
+    found = connected()
+    log(f"connected: {', '.join(sorted(name for name, _ in found.values()))}")
+    if FLAKY not in found:
+        log("NOT DETECTED: replug it; software cannot fix this")
+        return False
+    name, path = found[FLAKY]
+    output = outputs().get(name)
+    if output is None:
+        log(f"{name}: kernel sees it, KDE does not")
+        return False
+    log(f"before: {name} {state(path)} kde_enabled={output['enabled']}")
+    if output["enabled"]:
+        kscreen(f"output.{name}.disable")
+        time.sleep(3)
+    kscreen(f"output.{name}.enable")
+    time.sleep(4)
+    restore_layout()
+    after = state(path)
+    log(f"after: {name} {after}")
+    return after == "enabled=enabled dpms=On"
+
+
+def watch():
+    present, last = False, time.time()
+    while True:
+        # A jump in wall-clock time means we slept through a suspend.
+        if time.time() - last > 30:
+            present = False
+        last = time.time()
+        now = FLAKY in connected()
+        if now and not present:
+            time.sleep(SETTLE)
+            now = FLAKY in connected()
+            if now:
+                try:
+                    fix()
+                except (OSError, subprocess.SubprocessError) as error:
+                    log(f"failed: {error}")
+            last = time.time()
+        present = now
+        time.sleep(POLL)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--save"]:
+        save()
+    elif sys.argv[1:] == ["--watch"]:
+        watch()
+    elif not sys.argv[1:]:
+        sys.exit(0 if fix() else 1)
+    else:
+        sys.exit(__doc__)

@@ -41,6 +41,7 @@ rather than runnable scripts.
 | RabbitMQ | [`rabbitmq/cert-copy.sh`](rabbitmq/cert-copy.sh) | Copy renewed Let's Encrypt certs into RabbitMQ and restart the service. |
 | Raspberry Pi | [`internet-state-rgb/`](internet-state-rgb/) | WS281x RGB internet-status indicator with installer and systemd unit. |
 | ThinkPad | [`p14s-nvidia-rtd3/`](p14s-nvidia-rtd3/) | NVIDIA T500 RTD3 power-management recovery kit. |
+| ThinkPad | [`p14s-dock-monitor/`](p14s-dock-monitor/) | Brings up a dock monitor that stays black, and restores the layout. |
 | Fail2Ban | [`fail2ban_upstream_proxy_chain_setup_guide.md`](fail2ban_upstream_proxy_chain_setup_guide.md) | Guide for pushing fail2ban bans to an upstream proxy via iptables. |
 
 ---
@@ -104,6 +105,7 @@ Generated `.log` and SQLite database files under `sys_logs/logs/` are ignored.
 |:-----|:------|
 | [`internet-state-rgb/`](internet-state-rgb/) | Raspberry Pi WS281x internet status light. Includes installer, systemd unit, monitor script, and README. |
 | [`p14s-nvidia-rtd3/`](p14s-nvidia-rtd3/) | ThinkPad P14s NVIDIA T500 runtime power-management setup. Includes scripts and verification guide. |
+| [`p14s-dock-monitor/`](p14s-dock-monitor/) | ThinkPad P14s dock monitor fix. Includes the script, user service, and saved layout. |
 
 ### Other
 
