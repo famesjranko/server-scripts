@@ -12,6 +12,8 @@ FLAKY = "c17c62195a898744959c9fb40ed5f2dc"
 LOG = pathlib.Path.home() / ".local/state/fix-monitor.log"
 LAYOUT = pathlib.Path.home() / ".config/fix-monitor-layout.json"
 POLL, SETTLE = 3, 10
+# Repeated cycling can wedge the i915 driver, so limit the automatic runs.
+MIN_AUTO_INTERVAL = 60
 
 
 def log(message):
@@ -94,7 +96,7 @@ def fix():
 
 
 def watch():
-    present, last = False, time.time()
+    present, last, last_fix = False, time.time(), 0.0
     while True:
         # A jump in wall-clock time means we slept through a suspend.
         if time.time() - last > 30:
@@ -104,7 +106,10 @@ def watch():
         if now and not present:
             time.sleep(SETTLE)
             now = FLAKY in connected()
-            if now:
+            if now and time.time() - last_fix < MIN_AUTO_INTERVAL:
+                log("skipped: ran less than 60 s ago; run fix-monitor if it is black")
+            elif now:
+                last_fix = time.time()
                 try:
                     fix()
                 except (OSError, subprocess.SubprocessError) as error:

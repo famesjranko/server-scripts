@@ -40,8 +40,8 @@ md5sum /sys/class/drm/card*-*/edid
 ## Limits
 
 - Cycling outputs repeatedly has wedged the i915 driver on this machine and
-  needed a power cycle. If the log shows many runs close together, turn off the
-  automatic fix.
+  needed a power cycle. The service therefore runs the fix at most once every
+  60 seconds. It skips a replug inside that time, so run `fix-monitor`.
 - A monitor that goes black without disappearing (screen sleep, for example)
   does not start the service. Run `fix-monitor`.
 - A monitor that you disabled on purpose is enabled again at the next plug-in.
